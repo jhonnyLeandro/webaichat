@@ -1,0 +1,15 @@
+# Servicio systemd para la VM. Copiar a /etc/systemd/system/webaichat.service
+[Unit]
+Description=WebAIChat
+After=network.target
+
+[Service]
+User=azureuser
+WorkingDirectory=/opt/webaichat
+EnvironmentFile=/etc/webaichat.env
+# --timeout 120: los agentes pueden tardar más que los 30 s por defecto de gunicorn
+ExecStart=/opt/webaichat/.venv/bin/gunicorn -w 2 -k uvicorn.workers.UvicornWorker --timeout 120 -b 127.0.0.1:8000 app.main:app
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebAIChat</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>WebAIChat</h1>
+    <div class="controls">
+      <label for="target">Hablar con</label>
+      <select id="target" disabled>
+        <option>Cargando…</option>
+      </select>
+      <button id="new-chat" type="button" class="secondary">Nueva conversación</button>
+    </div>
+  </header>
+
+  <!-- aria-live hace que los lectores de pantalla lean los mensajes nuevos -->
+  <main id="messages" aria-live="polite">
+    <p class="empty">Escribe un mensaje para empezar.</p>
+  </main>
+
+  <form id="composer">
+    <textarea id="input" rows="2" maxlength="4000"
+              placeholder="Escribe tu mensaje… (Enter para enviar, Shift+Enter para salto de línea)"
+              aria-label="Mensaje" required></textarea>
+    <button id="send" type="submit">Enviar</button>
+  </form>
+
+  <script src="chat.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Servidor web
+fastapi>=0.115
+uvicorn[standard]>=0.30
+gunicorn>=22.0          # solo se usa en Linux (App Service / VM); en Windows usa uvicorn
+
+# Lee el archivo .env en desarrollo local
+python-dotenv>=1.0
+
+# SDKs de Azure
+azure-identity>=1.17     # DefaultAzureCredential (az login / Managed Identity)
+azure-ai-inference>=1.0.0b9  # chat con modelos desplegados en Foundry
+azure-ai-projects>=2.0   # chat con agentes de Foundry (instala también la librería cliente "openai")
