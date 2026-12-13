@@ -1,0 +1,19 @@
+# Secretos y configuración local
+.env
+
+# Entorno virtual de Python
+.venv/
+venv/
+
+# Paquete de despliegue (deploy/package.py)
+dist/
+
+# Archivos generados por Python
+__pycache__/
+*.py[cod]
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
