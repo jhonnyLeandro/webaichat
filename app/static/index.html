@@ -6,30 +6,56 @@
   <title>WebAIChat</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-view="chat">
   <header class="topbar">
-    <h1>WebAIChat</h1>
+    <div class="brand">
+      <h1>WebAIChat</h1>
+      <!-- Dos vistas en la misma página: se cambia con #chat / #rastreo en la URL -->
+      <nav class="tabs" aria-label="Vistas">
+        <a href="#chat" id="tab-chat" class="tab">Chat</a>
+        <a href="#rastreo" id="tab-traces" class="tab">Rastreo</a>
+      </nav>
+    </div>
     <div class="controls">
-      <label for="target">Hablar con</label>
+      <label for="target" id="target-label">Hablar con</label>
       <select id="target" disabled>
         <option>Cargando…</option>
       </select>
-      <button id="new-chat" type="button" class="secondary">Nueva conversación</button>
+      <button id="new-chat" type="button" class="secondary chat-only">Nueva conversación</button>
     </div>
   </header>
 
+  <!-- ===== Vista de chat ===== -->
   <!-- aria-live hace que los lectores de pantalla lean los mensajes nuevos -->
-  <main id="messages" aria-live="polite">
+  <main id="messages" class="chat-only" aria-live="polite">
     <p class="empty">Escribe un mensaje para empezar.</p>
   </main>
 
-  <form id="composer">
+  <form id="composer" class="chat-only">
     <textarea id="input" rows="2" maxlength="4000"
               placeholder="Escribe tu mensaje… (Enter para enviar, Shift+Enter para salto de línea)"
               aria-label="Mensaje" required></textarea>
     <button id="send" type="submit">Enviar</button>
   </form>
 
+  <!-- ===== Vista de rastreo ===== -->
+  <main id="traces" class="traces-only" aria-live="polite">
+    <p class="empty">Cargando trazas…</p>
+  </main>
+
+  <div id="traces-bar" class="traces-only">
+    <label for="range">Periodo</label>
+    <select id="range">
+      <option value="1">Última hora</option>
+      <option value="24" selected>Últimas 24 horas</option>
+      <option value="168">Últimos 7 días</option>
+      <option value="720">Últimos 30 días</option>
+    </select>
+    <span id="traces-status" class="muted"></span>
+    <button id="refresh" type="button">Actualizar</button>
+  </div>
+
   <script src="chat.js"></script>
+  <script src="traces.js"></script>
 </body>
 </html>

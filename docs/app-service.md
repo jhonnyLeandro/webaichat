@@ -12,6 +12,21 @@ bash deploy/appservice-delete.sh    # borra todo lo anterior
 
 Los dos scripts están en [deploy/](../deploy/). Ejecútalos desde la **raíz del proyecto** con **Git Bash** (en Windows), o con bash en macOS o Linux. Puedes ejecutar el de creación varias veces: lo que ya existe se reutiliza, y sirve también para volver a desplegar el código.
 
+## Crear Foundry desde cero (opcional)
+
+Si todavía no tienes recurso ni proyecto de Foundry, créalos antes que la Web App:
+
+```bash
+bash deploy/foundry-create.sh      # pregunta el nombre del recurso y del proyecto
+bash deploy/appservice-create.sh   # Web App + login + Application Insights
+```
+
+`foundry-create.sh` crea (o reutiliza) el recurso de Foundry (AIServices con gestión de proyectos), el proyecto, un despliegue del modelo `gpt-5.2`, el rol **Foundry User** para tu usuario y un agente (`webaichat-agent`). Guarda los nombres en `deploy/foundry.env`, y los demás scripts los usan sin que tengas que repetirlos. Al final pregunta si quieres actualizar tu `.env` local.
+
+Opciones (variables al ejecutar): `FOUNDRY_RG`, `FOUNDRY_LOCATION` (por defecto `eastus`), `MODEL_NAME`, `MODEL_VERSION`, `MODEL_CAPACITY` (miles de tokens por minuto, por defecto 50), `MODEL_DEPLOYMENT`, `AGENT_NAME`.
+
+El nombre del recurso debe ser único en todo Azure (es el subdominio `<recurso>.services.ai.azure.com`). Si borraste antes un recurso con ese nombre, Azure lo guarda 48 h en la papelera y no deja reutilizarlo: púrgalo con `az cognitiveservices account purge -g <RG> -n <recurso> -l <región>`.
+
 ## Qué se crea
 
 | Recurso | Nombre por defecto | Para qué | ¿Cuesta? |
@@ -95,6 +110,24 @@ az webapp deploy -g AI-103-RG -n webaichat-84c276 --src-path dist/webaichat.zip 
 
 (Volver a ejecutar `appservice-create.sh` también funciona, pero además renueva el secreto del login).
 
+## Observabilidad y rastreo
+
+La pestaña **Rastreo** muestra las trazas de cada chat (tiempos, tokens, mensajes) que la app envía a Application Insights. Para activarla:
+
+```bash
+bash deploy/appinsights-create.sh
+```
+
+El script:
+
+1. crea un área de trabajo de Log Analytics (`log-webaichat`) y un Application Insights (`appi-webaichat`) en `eastus`, junto al recurso de Foundry;
+2. conecta Application Insights al proyecto de Foundry (lo mismo que *Observability > Tracing > Connect* en el portal), así las trazas también se ven allí;
+3. si la Web App existe, le asigna el rol **Monitoring Reader** sobre Application Insights y le añade `APPLICATIONINSIGHTS_CONNECTION_STRING`, `APPLICATIONINSIGHTS_RESOURCE_ID` y `TRACING_CAPTURE_CONTENT=true`.
+
+`deploy/appservice-create.sh` ya lo ejecuta al final (paso 7), así que al crear o recrear la Web App no hace falta lanzarlo aparte. Para omitirlo: `ENABLE_TRACING=false bash deploy/appservice-create.sh`. Las trazas tardan 1-3 minutos en aparecer.
+
+Coste: Application Insights se paga por GB ingerido; los primeros 5 GB al mes son gratis. `deploy/appservice-delete.sh` lo borra junto con todo lo demás (ver abajo).
+
 ## Borrar todo
 
 ```bash
@@ -106,7 +139,10 @@ Pide que escribas `si` para confirmar. Borra, en este orden:
 1. la asignación del rol "Foundry User" (si la app ya no existe, borra la que haya quedado **huérfana**);
 2. la Web App;
 3. el plan de App Service (**esto es lo que deja de cobrarse**);
-4. el registro de la app en Entra ID, con su secreto.
+4. el registro de la app en Entra ID, con su secreto;
+5. la conexión de Application Insights en el proyecto de Foundry, Application Insights (con todas sus trazas) y el área de trabajo de Log Analytics (borrado definitivo).
+
+Para conservar las trazas y borrar solo la app: `KEEP_TRACING=true bash deploy/appservice-delete.sh`.
 
 Detener la app (`az webapp stop`) **no** deja de cobrar: el plan se paga mientras exista.
 

@@ -10,3 +10,8 @@ python-dotenv>=1.0
 azure-identity>=1.17     # DefaultAzureCredential (az login / Managed Identity)
 azure-ai-inference>=1.0.0b9  # chat con modelos desplegados en Foundry
 azure-ai-projects>=2.0   # chat con agentes de Foundry (instala también la librería cliente "openai")
+
+# Observabilidad (vista de rastreo)
+azure-monitor-opentelemetry>=1.8        # envía trazas a Application Insights (incluye OpenTelemetry + FastAPI)
+azure-core-tracing-opentelemetry>=1.0.0b12  # lo necesitan los instrumentadores de Foundry
+azure-monitor-query>=2.0                # lee las trazas de App Insights con KQL

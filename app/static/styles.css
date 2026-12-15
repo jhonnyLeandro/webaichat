@@ -141,3 +141,123 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 #composer textarea:focus,
 select:focus,
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- Pestañas (Chat / Rastreo) ---------- */
+.brand { display: flex; align-items: center; gap: 20px; }
+.tabs { display: flex; gap: 4px; }
+.tab {
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.tab:hover { color: var(--text); background: var(--bg); }
+.tab[aria-current="page"] { color: var(--accent); background: var(--bg); font-weight: 600; }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Cada vista oculta los elementos de la otra. */
+body[data-view="chat"] .traces-only,
+body[data-view="traces"] .chat-only { display: none !important; }
+
+/* ---------- Vista de rastreo ---------- */
+#traces {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+#traces-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px 20px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+#traces-bar label { color: var(--muted); font-size: 0.9rem; }
+#traces-status { flex: 1; text-align: right; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; margin: 0 0 8px; }
+.note { margin: 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); }
+.note.warn { border-color: #d97706; color: #b45309; }
+
+.trace {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.trace > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.trace > summary::-webkit-details-marker { display: none; }
+.trace > summary:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; }
+.trace[open] > summary { border-bottom: 1px solid var(--border); }
+.trace-body { padding: 12px 14px; overflow-x: auto; }
+
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dur { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 64px; text-align: right; }
+.preview {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chip.warn { border-color: #d97706; color: #b45309; }
+
+.dot {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  color: #fff;
+}
+.span-row .dot { width: 8px; height: 8px; }
+.dot.ok { background: #16a34a; }
+.dot.fail { background: var(--error); }
+
+/* Árbol de spans */
+.spans { list-style: none; margin: 0; padding: 0; }
+.spans .spans { padding-left: 18px; border-left: 1px dashed var(--border); margin-left: 3px; }
+.span { margin: 4px 0; }
+.span-row { display: grid; grid-template-columns: minmax(220px, 2fr) 3fr auto; align-items: center; gap: 10px; }
+.span-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.span-name { font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 4px; }
+
+.attrs, .event { margin: 2px 0 2px 14px; font-size: 0.85rem; }
+.attrs > summary, .event > summary { cursor: pointer; color: var(--muted); }
+.event > summary { color: var(--accent); }
+.attrs table { border-collapse: collapse; margin: 4px 0; width: 100%; }
+.attrs th, .attrs td { text-align: left; vertical-align: top; padding: 2px 8px; border-bottom: 1px solid var(--border); }
+.attrs th { font-weight: normal; color: var(--muted); font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.attrs th.genai { color: var(--accent); }
+.attrs pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; max-height: 320px; overflow-y: auto; }
+#traces .msg { max-width: 100%; }

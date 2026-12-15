@@ -14,6 +14,10 @@ set -euo pipefail
 # comandos de az que reciben IDs de recursos. Esto lo desactiva.
 export MSYS_NO_PATHCONV=1
 
+# Nombres de Foundry guardados por deploy/foundry-create.sh (si se ejecutó).
+FOUNDRY_ENV="$(dirname "$0")/foundry.env"
+[ -f "$FOUNDRY_ENV" ] && . "$FOUNDRY_ENV"
+
 # ---------------- Configuración ----------------
 RG="${RG:-AI-103-RG}"                       # grupo de recursos de la app
 LOCATION="${LOCATION:-westus2}"             # región con cuota para B1
@@ -28,6 +32,7 @@ MODEL_DEPLOYMENT="${MODEL_DEPLOYMENT:-gpt-5.2}"
 AGENT_NAME="${AGENT_NAME:-test-webai-agent}"
 
 ENABLE_AUTH="${ENABLE_AUTH:-true}"          # login con Microsoft Entra ID
+ENABLE_TRACING="${ENABLE_TRACING:-true}"    # Application Insights + vista de rastreo
 # ------------------------------------------------
 
 AUTH_APP_NAME="WebAIChat ($APP)"
@@ -107,6 +112,14 @@ if [ "$ENABLE_AUTH" = "true" ]; then
     --action RedirectToLoginPage --redirect-provider azureactivedirectory --only-show-errors -o none
   az webapp restart -g "$RG" -n "$APP"
   echo "Secreto del login válido por 1 año (hasta $(date -d '+1 year' +%Y-%m-%d 2>/dev/null || echo 'dentro de 1 año'))."
+fi
+
+if [ "$ENABLE_TRACING" = "true" ]; then
+  step "7. Observabilidad (Application Insights) -> deploy/appinsights-create.sh"
+  # Crea/reutiliza App Insights, lo conecta a Foundry y da permisos a la identidad
+  # de esta app (una Web App recreada tiene identidad nueva y necesita el rol otra vez).
+  APP="$APP" APP_RG="$RG" FOUNDRY_RESOURCE="$FOUNDRY_RESOURCE" FOUNDRY_RG="$FOUNDRY_RG" \
+    FOUNDRY_PROJECT="$FOUNDRY_PROJECT" bash "$(dirname "$0")/appinsights-create.sh"
 fi
 
 step "Listo"

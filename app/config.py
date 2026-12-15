@@ -23,6 +23,12 @@ def _get(name: str) -> str | None:
     return value or None
 
 
+def _get_bool(name: str, default: bool = False) -> bool:
+    """Lee una variable "true"/"false". Si no existe, devuelve default."""
+    value = _get(name)
+    return default if value is None else value.lower() in ("1", "true", "yes")
+
+
 def _inference_endpoint_from_project(project_endpoint: str | None) -> str | None:
     """Arma el endpoint de modelos a partir del endpoint del proyecto.
 
@@ -45,6 +51,13 @@ class Settings:
     project_endpoint: str | None
     agent_name: str | None
     log_level: str
+    # Observabilidad (Application Insights). Los dos primeros son opcionales:
+    # si faltan, se buscan en la conexión de App Insights del proyecto de Foundry.
+    appinsights_connection_string: str | None
+    appinsights_resource_id: str | None
+    tracing_enabled: bool
+    # Guardar el texto de los mensajes en las trazas (no solo tiempos y tokens).
+    tracing_capture_content: bool
 
     @property
     def model_enabled(self) -> bool:
@@ -65,4 +78,8 @@ settings = Settings(
     project_endpoint=_get("AZURE_AI_PROJECT_ENDPOINT"),
     agent_name=_get("AZURE_AI_AGENT_NAME"),
     log_level=(_get("LOG_LEVEL") or "info").upper(),
+    appinsights_connection_string=_get("APPLICATIONINSIGHTS_CONNECTION_STRING"),
+    appinsights_resource_id=_get("APPLICATIONINSIGHTS_RESOURCE_ID"),
+    tracing_enabled=_get_bool("TRACING_ENABLED", default=True),
+    tracing_capture_content=_get_bool("TRACING_CAPTURE_CONTENT", default=False),
 )

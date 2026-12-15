@@ -1,5 +1,7 @@
 // Lógica del chat en el navegador.
 // El navegador solo habla con NUESTRO backend (/api/...), nunca con Azure.
+// traces.js (la vista de rastreo) reutiliza state, $target y errorMessage:
+// las constantes de nivel superior de un <script> normal se comparten entre scripts.
 
 // Cuántos mensajes anteriores mandamos al modelo (el backend acepta hasta 40).
 const MAX_HISTORY = 20;
@@ -10,7 +12,13 @@ const state = {
   history: [],      // solo para modelos: [{role, content}, ...]
   conversationId: null, // solo para agentes: la conversación en Azure
   busy: false,      // true mientras esperamos una respuesta
+  tracing: null,    // {sending, readable, content}: lo que dice /api/targets
 };
+
+// Avisa a la vista de rastreo de que el destino cambió.
+function notifyTargetChange() {
+  document.dispatchEvent(new CustomEvent("targetchange"));
+}
 
 // Elementos de la página.
 const $messages = document.getElementById("messages");
@@ -75,6 +83,7 @@ async function loadTargets() {
   try {
     const response = await fetch("/api/targets");
     const data = await response.json();
+    state.tracing = data.tracing || null;
 
     $target.innerHTML = "";
     for (const t of data.targets) {
@@ -96,6 +105,7 @@ async function loadTargets() {
     addMessage("error", "No se pudo contactar con el servidor.");
   }
   setBusy(false);
+  notifyTargetChange();
 }
 
 async function sendMessage(text) {
@@ -161,6 +171,7 @@ $input.addEventListener("keydown", (event) => {
 $target.addEventListener("change", () => {
   state.target = $target.value;
   resetConversation();
+  notifyTargetChange();
 });
 
 $newChat.addEventListener("click", resetConversation);

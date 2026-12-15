@@ -4,6 +4,8 @@ Rutas:
   GET  /health       -> comprobación de que la app está viva (útil en Azure)
   GET  /api/targets  -> qué destinos (modelo / agente) están configurados
   POST /api/chat     -> envía un mensaje y devuelve la respuesta
+  GET  /api/traces   -> últimas trazas de chat (vista de rastreo)
+  GET  /api/traces/{id} -> spans y eventos de una traza
   GET  /             -> la página del chat (archivos de app/static)
 
 Ejecutar en local:
@@ -16,11 +18,12 @@ from typing import Annotated, Literal
 
 import openai
 from azure.core.exceptions import AzureError, ClientAuthenticationError, HttpResponseError
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.config import settings
+from app import traces, tracing
 from app.providers import foundry_agent, foundry_model
 
 logging.basicConfig(
@@ -36,6 +39,9 @@ MAX_HISTORY_TURNS = 40
 STATIC_DIR = Path(__file__).parent / "static"
 
 app = FastAPI(title="WebAIChat")
+
+# Envía trazas a Application Insights (si está configurado). Ver app/tracing.py.
+tracing.setup_tracing(app)
 
 
 # ---------- Modelos de datos (validan automáticamente lo que llega) ----------
@@ -89,7 +95,14 @@ def targets() -> dict:
                 "label": f"Agente: {settings.agent_name}" if settings.agent_enabled else "Agente",
                 "available": settings.agent_enabled,
             },
-        ]
+        ],
+        "tracing": {
+            # ¿Se envían trazas? ¿Se pueden leer? Son cosas distintas: leer
+            # necesita además el ID del recurso de App Insights y un rol de lectura.
+            "sending": tracing.is_active(),
+            "readable": traces.resource_id() is not None,
+            "content": settings.tracing_capture_content,
+        },
     }
 
 
@@ -103,6 +116,17 @@ def chat(req: ChatRequest) -> ChatResponse:
     if req.target == "agent" and not settings.agent_enabled:
         raise HTTPException(503, "El chat con agentes no está configurado en el servidor.")
 
+    # Nuestro span agrupa todo lo que pasa en este chat. La vista de rastreo lo
+    # busca por su nombre y filtra por el atributo webaichat.target.
+    with tracing.tracer.start_as_current_span(tracing.CHAT_SPAN_NAME) as span:
+        span.set_attribute("webaichat.target", req.target)
+        span.set_attribute("webaichat.history_turns", len(req.history))
+        if settings.tracing_capture_content:
+            span.set_attribute("webaichat.input_preview", req.message[:200])
+        return _chat(req, span)
+
+
+def _chat(req: ChatRequest, span) -> ChatResponse:
     try:
         if req.target == "model":
             history = [turn.model_dump() for turn in req.history]
@@ -110,6 +134,7 @@ def chat(req: ChatRequest) -> ChatResponse:
             return ChatResponse(reply=reply)
 
         reply, conversation_id = foundry_agent.chat(req.message, req.conversation_id)
+        span.set_attribute("webaichat.conversation_id", conversation_id)
         return ChatResponse(reply=reply, conversation_id=conversation_id)
 
     # Traducimos los errores de Azure a mensajes útiles. El detalle técnico
@@ -136,6 +161,50 @@ def chat(req: ChatRequest) -> ChatResponse:
     except AzureError:
         log.exception("Error al conectar con Azure")
         raise HTTPException(502, "No se pudo conectar con Azure. Revisa el log del servidor.")
+
+
+# ---------- Rastreo (lee las trazas de Application Insights) ----------
+
+
+def _require_trace_reader() -> None:
+    if traces.resource_id() is None:
+        raise HTTPException(
+            503,
+            "La vista de rastreo no está configurada. Define APPLICATIONINSIGHTS_RESOURCE_ID "
+            "o conecta Application Insights al proyecto de Foundry.",
+        )
+
+
+def _trace_error(e: Exception) -> HTTPException:
+    log.exception("Error al leer trazas de Application Insights")
+    if isinstance(e, ClientAuthenticationError):
+        return HTTPException(502, "No se pudo autenticar con Azure. En local, ejecuta 'az login'.")
+    if isinstance(e, HttpResponseError) and e.status_code == 403:
+        return HTTPException(
+            502, "Sin permiso para leer Application Insights. Asigna el rol 'Monitoring Reader' sobre el recurso."
+        )
+    return HTTPException(502, "No se pudieron leer las trazas. Revisa el log del servidor.")
+
+
+@app.get("/api/traces")
+def list_traces(
+    target: Literal["model", "agent"],
+    hours: Annotated[int, Query(ge=1, le=24 * 30)] = 24,
+) -> dict:
+    _require_trace_reader()
+    try:
+        return {"traces": traces.list_traces(target, hours)}
+    except AzureError as e:
+        raise _trace_error(e)
+
+
+@app.get("/api/traces/{operation_id}")
+def get_trace(operation_id: Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]) -> dict:
+    _require_trace_reader()
+    try:
+        return {"operation_id": operation_id, "items": traces.get_trace(operation_id)}
+    except AzureError as e:
+        raise _trace_error(e)
 
 
 # La página del chat. Se monta al final para que no tape las rutas /api.

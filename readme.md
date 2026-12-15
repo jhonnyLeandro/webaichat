@@ -17,6 +17,7 @@ A basic web chat app for talking to AI models and agents hosted on **Azure AI Fo
 - [Deploying to Azure](#deploying-to-azure)
   - [Option A: Azure App Service](#option-a-azure-app-service)
   - [Option B: Azure Virtual Machine](#option-b-azure-virtual-machine)
+- [Observability and tracing](#observability-and-tracing)
 - [Authentication and permissions](#authentication-and-permissions)
 - [Security notes](#security-notes)
 - [Troubleshooting](#troubleshooting)
@@ -41,6 +42,7 @@ The browser never talks to Azure directly. All credentials and endpoints stay on
 - Chat UI with a running conversation history
 - Choose a target: a Foundry model deployment or a Foundry agent
 - Multi-turn conversations (models get the chat history; agents keep a conversation stored in Foundry)
+- **Tracing view:** a second tab that shows each chat's trace (spans, duration, tokens, messages) from Application Insights, for the model or agent picked in the same selector
 - Streaming responses *(planned)*
 - Configured with environment variables, so the same build runs locally, on a VM or on App Service
 - Uses Managed Identity in Azure, so no API keys are needed in production
@@ -82,16 +84,22 @@ webaichat/
 │   ├── main.py              # FastAPI entry point, routes, static files
 │   ├── config.py            # Reads environment variables
 │   ├── credential.py        # Shared DefaultAzureCredential
+│   ├── tracing.py           # Sends traces to Application Insights (Foundry instrumentors)
+│   ├── traces.py            # Reads traces back from Application Insights (KQL)
 │   ├── providers/
 │   │   ├── foundry_model.py # Foundry model chat client
 │   │   └── foundry_agent.py # Foundry agent client (conversations, Responses API)
 │   └── static/
 │       ├── index.html
 │       ├── styles.css
-│       └── chat.js
+│       ├── chat.js
+│       └── traces.js        # Tracing view
 ├── deploy/
 │   ├── appservice-create.sh # Creates/updates everything on App Service
 │   ├── appservice-delete.sh # Deletes everything on App Service
+│   ├── appinsights-create.sh # Creates Application Insights and connects it to Foundry
+│   ├── foundry-create.sh    # Creates the Foundry resource, project, model deployment and agent
+│   ├── create_agent.py      # Helper for foundry-create.sh (creates the agent with the SDK)
 │   ├── package.py           # Builds dist/webaichat.zip for App Service
 │   ├── webaichat.service    # systemd unit (VM)
 │   └── nginx.conf           # Nginx reverse proxy (VM)
@@ -125,6 +133,10 @@ All settings come from environment variables. For local development, copy `.env.
 | `AZURE_AI_INFERENCE_ENDPOINT` | Optional | Model inference endpoint. If not set, it is built from the project endpoint's host | `https://my-foundry.services.ai.azure.com/models` |
 | `AZURE_AI_AGENT_NAME` | For agents | Agent **name** in the Foundry portal (not its ID) | `my-agent` |
 | `AZURE_CLIENT_ID` | Optional | Client ID of a **user-assigned** managed identity | `00000000-0000-...` |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Optional | Where traces are sent. If not set, the app uses the Application Insights connected to the Foundry project | `InstrumentationKey=...;IngestionEndpoint=...` |
+| `APPLICATIONINSIGHTS_RESOURCE_ID` | Optional | Application Insights resource read by the tracing view. Same fallback as above | `/subscriptions/.../components/appi-webaichat` |
+| `TRACING_CAPTURE_CONTENT` | Optional | Store message text in traces (default `false`) | `true` |
+| `TRACING_ENABLED` | Optional | Set to `false` to stop sending traces (default `true`) | `false` |
 | `APP_PORT` | Optional | Port the app listens on (default `8000`) | `8000` |
 | `LOG_LEVEL` | Optional | `debug`, `info`, `warning` | `info` |
 
@@ -333,6 +345,29 @@ cd /opt/webaichat && git pull && source .venv/bin/activate && pip install -r req
 sudo systemctl restart webaichat
 ```
 
+## Observability and tracing
+
+Every `/api/chat` call produces a trace that goes to **Application Insights**, using Foundry's own tracing tools and the OpenTelemetry GenAI conventions (`gen_ai.*` attributes: model, agent, tokens, messages):
+
+| What is traced | Instrumentor |
+|----------------|--------------|
+| HTTP request `POST /api/chat` | OpenTelemetry FastAPI instrumentation |
+| `webaichat.chat` span (target, conversation) | The app itself (`app/main.py`) |
+| Model calls | `AIInferenceInstrumentor` (`azure-ai-inference`) |
+| Agent calls (Responses API, conversations) | `AIProjectInstrumentor` (`azure-ai-projects`) |
+
+The **Rastreo** tab reads those traces back with KQL (`azure-monitor-query`) and shows them as a tree with a timeline. The same selector picks whether you see model or agent traces. Because the Application Insights resource is connected to the Foundry project, the same traces also show in the Foundry portal (**Observability > Tracing**).
+
+Set it up once:
+
+```bash
+bash deploy/appinsights-create.sh
+```
+
+It creates a Log Analytics workspace and an Application Insights resource, connects them to the Foundry project, and, if the web app exists, gives it read access and the app settings. Locally nothing else is needed: the app finds Application Insights through the Foundry project connection.
+
+> New traces take **1-3 minutes** to show up. With `TRACING_CAPTURE_CONTENT=true` the user's and model's messages are stored in Application Insights: do not turn it on if chats may hold sensitive data.
+
 ## Authentication and permissions
 
 The app uses `DefaultAzureCredential`, which picks a credential automatically:
@@ -348,6 +383,7 @@ Give that identity (or your user account, for local development) this role:
 | Resource | Role | Needed for |
 |----------|------|------------|
 | Azure AI Foundry resource | **Foundry User** (previously called *Azure AI User*) | Chat with Foundry model deployments and run Foundry agents |
+| Application Insights resource | **Monitoring Reader** | Read traces in the tracing view (`deploy/appinsights-create.sh` assigns it to the web app) |
 
 Assign it on the Foundry **resource** so it also applies to the projects inside it.
 
@@ -384,6 +420,9 @@ az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principa
 | `Invalid 'assistant_id'` or `asst_` expected | Using an agent ID instead of its name | Set `AZURE_AI_AGENT_NAME` to the agent's **name** |
 | App Service shows the default page | Wrong startup command or port | Check the startup command and `WEBSITES_PORT` |
 | `502 Bad Gateway` on the VM | Service not running | `sudo journalctl -u webaichat -f` |
+| Tracing tab says it is not configured | No Application Insights connected to the Foundry project | Run `bash deploy/appinsights-create.sh`, or set `APPLICATIONINSIGHTS_RESOURCE_ID` |
+| Tracing tab: no permission | Identity cannot read Application Insights | Assign **Monitoring Reader** on the Application Insights resource |
+| Tracing tab is empty after a chat | Ingestion delay | Wait 1-3 minutes and press *Actualizar* |
 | Long agent replies time out | Proxy timeout too short | Raise `proxy_read_timeout` (Nginx) or the Gunicorn `--timeout` |
 
 ## Roadmap
@@ -395,7 +434,7 @@ az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principa
 - [ ] File upload for agents with file search
 - [ ] CI/CD with GitHub Actions to App Service
 - [ ] Infrastructure as code (Bicep)
-- [ ] Application Insights telemetry
+- [x] Application Insights telemetry and tracing view
 
 ## License
 
